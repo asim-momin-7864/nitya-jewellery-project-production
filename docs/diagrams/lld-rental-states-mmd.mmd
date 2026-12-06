@@ -1,0 +1,33 @@
+stateDiagram-v2
+    [*] --> QUOTE_REQUESTED : Passes 5km Dehugaon check (₹0 due upfront)
+
+    QUOTE_REQUESTED : QUOTE_REQUESTED - Custom start_date to end_date, dates unblocked
+    QUOTE_REJECTED : QUOTE_REJECTED - Dates unavailable or declined
+    QUOTE_CONFIRMED : QUOTE_CONFIRMED - Admin sets negotiated rental_fee + security_deposit
+    UTR_SUBMITTED : UTR_SUBMITTED - Shopper pays (rent + deposit) and submits UTR
+    PAYMENT_REJECTED : PAYMENT_REJECTED - Invalid UTR flagged
+    VERIFIED_PAID : VERIFIED_PAID - Dates hard-blocked, deposit status = HELD
+    DISPATCHED_OR_PICKED_UP : DISPATCHED_OR_PICKED_UP - Handed over or Porter delivered
+    ACTIVE_RENTAL : ACTIVE_RENTAL - Event window in progress
+    RETURNED_PENDING_INSPECTION : RETURNED_PENDING_INSPECTION - Jewelry returned to shop
+    RETURN_COMPLETED : RETURN_COMPLETED - refund = deposit - late_fee - damage_fee
+    CANCELLED : CANCELLED - Quote declined before payment
+
+    QUOTE_REQUESTED --> QUOTE_CONFIRMED : Admin enters negotiated fees
+    QUOTE_REQUESTED --> QUOTE_REJECTED : Admin rejects dates
+
+    QUOTE_CONFIRMED --> UTR_SUBMITTED : Shopper submits UTR
+    QUOTE_CONFIRMED --> CANCELLED : Shopper declines quote
+
+    UTR_SUBMITTED --> VERIFIED_PAID : Admin verifies payment
+    UTR_SUBMITTED --> PAYMENT_REJECTED : Admin rejects UTR
+    PAYMENT_REJECTED --> UTR_SUBMITTED : Shopper re-submits UTR
+
+    VERIFIED_PAID --> DISPATCHED_OR_PICKED_UP : Handover completed
+    DISPATCHED_OR_PICKED_UP --> ACTIVE_RENTAL : Rental period starts
+    ACTIVE_RENTAL --> RETURNED_PENDING_INSPECTION : Customer returns set
+    RETURNED_PENDING_INSPECTION --> RETURN_COMPLETED : Admin settles fees and refund
+
+    QUOTE_REJECTED --> [*]
+    CANCELLED --> [*]
+    RETURN_COMPLETED --> [*]
