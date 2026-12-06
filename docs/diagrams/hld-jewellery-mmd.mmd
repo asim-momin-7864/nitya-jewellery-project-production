@@ -1,0 +1,46 @@
+---
+config:
+  layout: elk
+---
+flowchart TB
+ subgraph ProdUsers["1A. Live Store Users (nityajewellery.in)"]
+        Shopper["Guest Shopper<br>(Storefront, 5km GPS Check, UPI QR, /track)"]
+        Owner["Shop Owner — SHOP_ADMIN<br>(Installable Android Admin PWA)"]
+        Dev["Developer — SUPERADMIN<br>(Geo Config, PIN Rules, Password Reset)"]
+  end
+ subgraph DemoUsers["1B. Recruiter Sandbox Users (*.pages.dev)"]
+        Recruiter["Recruiter / Interviewer<br>(Storefront + 1-Click DEMO_ADMIN)"]
+  end
+ subgraph Edge["2. Cloudflare Edge & Compute (Same Codebase · Zero /demo Routes)"]
+        ProdApp["Production Deployment (nityajewellery.in)<br>NEXT_PUBLIC_DEMO_MODE=false<br>• Next.js App Router + Server Actions<br>• jose HttpOnly Auth + PBKDF2<br>• Haversine 5km &amp; Pune PIN Engine"]
+        DemoApp["Demo Sandbox Deployment (*.pages.dev)<br>NEXT_PUBLIC_DEMO_MODE=true<br>• Same Next.js Build + Sandbox Banner<br>• 1-Click DEMO_ADMIN Session Issuer<br>• Write-Blocks upi_id, Staff &amp; Seed Delete"]
+  end
+ subgraph ProdData["3A. Production Data & Media (₹0 Free Tiers)"]
+        ProdDB[("Neon Prod PostgreSQL<br>(nitya-prod · 13 Tables)")]
+        ProdR2[("Cloudflare R2 Prod<br>Public Media + Private Proofs")]
+  end
+ subgraph DemoData["3B. Isolated Demo Data & Media (₹0 Free Tiers)"]
+        DemoDB[("Neon Demo PostgreSQL<br>(nitya-demo · Seeded via seed.ts)")]
+        DemoR2[("Cloudflare R2 Demo<br>Sample Catalog Photos &amp; Reels")]
+  end
+ subgraph Ops["4. Zero-Cost Ops & Monitoring (Production)"]
+        WA["WhatsApp Click-to-Chat (wa.me)"]
+        Porter["Consumer Porter App (1-Click Copy)"]
+        Health["Better Stack (GET /api/health · 3m)"]
+        Sentry["Sentry Free (Error Tracking)"]
+  end
+    Shopper -- HTTPS --> ProdApp
+    Owner -- HTTPS + Session Cookie --> ProdApp
+    Dev -- HTTPS + Session Cookie --> ProdApp
+    Recruiter -- HTTPS + DEMO_ADMIN Cookie --> DemoApp
+    ProdApp -- SQL (Drizzle + FOR UPDATE) --> ProdDB
+    ProdApp -- "5-min Presigned PUT/GET" --> ProdR2
+    Shopper -. Direct Browser Upload / CDN .-> ProdR2
+    Owner -. Direct WebP / MP4 Upload .-> ProdR2
+    DemoApp -- SQL (Drizzle) --> DemoDB
+    DemoApp -- Read / Sandbox Upload --> DemoR2
+    Shopper -. Send UPI Screenshot .-> WA
+    Owner -. Send Status / Quote Link .-> WA
+    Owner -. Paste Pickup/Drop Block .-> Porter
+    Health -- SELECT 1 Ping --> ProdApp
+    ProdApp -. Scrubbed Exceptions .-> Sentry
