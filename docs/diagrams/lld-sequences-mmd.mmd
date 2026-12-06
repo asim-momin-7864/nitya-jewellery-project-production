@@ -1,0 +1,41 @@
+sequenceDiagram
+    autonumber
+    actor User as Browser / PWA
+    participant Server as Next.js Server Action (Worker)
+    participant R2 as Cloudflare R2
+    participant DB as Neon PostgreSQL
+
+    Note over User,Server: Flow 1: Environment-Isolated Staff / Demo Auth
+    User->>Server: Click "1-Click Demo Login" (or submit /login form)
+    alt DEMO_MODE is true AND 1-Click Demo Requested
+        Server-->>User: Issue HttpOnly JWT Cookie (role = DEMO_ADMIN)
+    else Production Credentials Submitted
+        Server->>DB: Fetch staff_user by email/phone
+        Server->>Server: Verify Web Crypto PBKDF2 hash
+        Server-->>User: Issue HttpOnly JWT Cookie (role = SHOP_ADMIN | SUPERADMIN)
+    end
+
+    Note over User,DB: Flow 2: Protected Admin Mutation Guard
+    User->>Server: Mutate Order / Product / Store Settings
+    Server->>Server: Verify jose JWT Cookie
+    alt role == DEMO_ADMIN AND Restricted Action (upi_id, staff_users, seed delete)
+        Server-->>User: 403 Forbidden ("Disabled in Demo Sandbox")
+    else Authorized Mutation
+        Server->>DB: Execute Drizzle Query (+ settings_audit_logs if settings changed)
+        DB-->>Server: Commit OK
+        Server-->>User: Return Updated State
+    end
+
+    Note over User,DB: Flow 3: Concurrent-Safe Prepaid Sale Checkout
+    User->>Server: Submit Cart + Customer Details + PIN
+    Server->>DB: BEGIN TRANSACTION
+    Server->>DB: SELECT * FROM products WHERE id IN (...) FOR UPDATE
+    alt Insufficient Stock
+        Server->>DB: ROLLBACK
+        Server-->>User: Error: "Item just sold out"
+    else Stock Available
+        Server->>DB: UPDATE products SET stock_qty = stock_qty - qty
+        Server->>DB: UPSERT customers + INSERT orders, order_items, notifications
+        Server->>DB: COMMIT
+        Server-->>User: Return order_number + tracking_token (Render UPI QR)
+    end
