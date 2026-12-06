@@ -1,0 +1,28 @@
+stateDiagram-v2
+    [*] --> AWAITING_PAYMENT : Checkout submitted (Stock decremented via FOR UPDATE)
+
+    AWAITING_PAYMENT : AWAITING_PAYMENT - Dynamic UPI QR shown, stock reserved
+    UTR_SUBMITTED : UTR_SUBMITTED - 12-digit UTR saved (UNIQUE), admin notified
+    PAYMENT_REJECTED : PAYMENT_REJECTED - Invalid UTR, shopper can re-submit
+    VERIFIED_PAID : VERIFIED_PAID - Owner confirmed bank credit
+    PACKED : PACKED - Jewelry packed for dispatch
+    SHIPPED : SHIPPED - Porter or courier tracking URL attached
+    DELIVERED : DELIVERED - Unlocks Verified Purchase Review
+    CANCELLED : CANCELLED - Atomic stock restoration (+qty)
+
+    AWAITING_PAYMENT --> UTR_SUBMITTED : Shopper submits 12-digit UTR
+    AWAITING_PAYMENT --> CANCELLED : Unpaid timeout or admin cancels
+
+    UTR_SUBMITTED --> VERIFIED_PAID : Admin verifies payment
+    UTR_SUBMITTED --> PAYMENT_REJECTED : Admin rejects UTR
+    UTR_SUBMITTED --> CANCELLED : Fraudulent order cancelled
+
+    PAYMENT_REJECTED --> UTR_SUBMITTED : Shopper re-submits valid UTR
+    PAYMENT_REJECTED --> CANCELLED : Abandoned or admin cancels
+
+    VERIFIED_PAID --> PACKED : Admin marks packed
+    PACKED --> SHIPPED : Admin saves tracking URL
+    SHIPPED --> DELIVERED : Delivery confirmed
+
+    DELIVERED --> [*]
+    CANCELLED --> [*]
