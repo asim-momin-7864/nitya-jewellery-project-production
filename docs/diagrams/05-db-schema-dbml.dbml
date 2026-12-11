@@ -1,0 +1,298 @@
+enum staff_user_roles_enum {
+	SHOP_ADMIN
+	SUPERADMIN
+}
+
+enum order_type_enum {
+	SALE
+	RENTAL
+}
+
+enum deposit_status_enum {
+	PENDING
+	HELD
+	PARTIALLY_REFUNDED
+	REFUNDED
+	FORFEITED
+}
+
+enum review_source_type_enum {
+	VERIFIED_PURCHASE
+	VERIFIED_RENTAL
+	INSTAGRAM_FEATURE
+}
+
+enum notification_type_enum {
+	NEW_SALE_ORDER
+	UTR_SUBMITTED
+	NEW_RENTAL_QUOTE
+	RENTAL_DUE_TODAY
+	LOW_STOCK
+}
+
+enum media_type_enum {
+	VIDEO
+	IMAGE
+}
+
+enum order_status_type_enum {
+	AWAITING_PAYMENT
+	UTR_SUBMITTED
+	PAYMENT_REJECTED
+	VERIFIED_PAID
+	PACKED
+	SHIPPED
+	DELIVERED
+	QUOTE_CONFIRMED
+	QUOTE_REJECTED
+	DISPATCHED_OR_PICKED_UP
+	ACTIVE_RENTAL
+	RETURNED_PENDING_INSPECTION
+	RETURN_COMPLETED
+	CANCELLED
+	QUOTE_REQUESTED
+}
+
+Table staff_users [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	full_name text [ not null ]
+	email text [ unique ]
+	phone varchar(10) [ not null, unique ]
+	hashed_password text [ not null ]
+	role staff_user_roles_enum [ not null ]
+	is_active boolean [ not null, default: TRUE ]
+	created_at timestamptz [ not null ]
+	updated_at timestamptz
+}
+
+Table store_settings [headercolor: #175e7a] {
+	id integer [ pk, not null, default: 1 ]
+	shop_name text [ not null ]
+	inquiry_phone varchar(10) [ not null ]
+	whatsapp_number varchar(10) [ not null ]
+	shop_timing text
+	shop_lat "double precision" [ not null ]
+	shop_lng "double precision" [ not null ]
+	max_rental_radius_km numeric(5,2) [ not null, default: 5 ]
+	shop_pincode varchar(6) [ not null ]
+	pune_shipping_fee integer
+	outside_pune_shipping_fee integer
+	shop_upi_id text [ not null ]
+	upi_payee_name text [ not null ]
+	fallback_static_upi_qr_r2_key text
+	orders_paused boolean [ not null ]
+	updated_at timestamptz
+}
+
+Table settings_audit_logs [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	staff_user integer [ not null ]
+	setting_field_name text [ not null ]
+	old_value text
+	new_value text [ not null ]
+	created_at timestamptz [ not null ]
+}
+
+Table categories [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	slug text [ not null, unique ]
+	display_name text [ not null ]
+	sort_order smallint
+	is_active boolean
+	created_at timestamptz [ not null ]
+}
+
+Table products [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	category_id integer [ not null ]
+	slug text [ not null, unique ]
+	title text [ not null ]
+	description text
+	sale_price integer [ not null ]
+	stock_quantity smallint [ not null ]
+	is_rentable boolean [ not null ]
+	is_featured boolean [ not null, default: FALSE ]
+	is_active boolean [ not null ]
+	created_at timestamptz [ not null ]
+
+	indexes {
+		(category_id, is_active) [ name: 'products_category_id_is_active_index' ]
+	}
+}
+
+Table product_images [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	product_id integer [ not null ]
+	r2_public_object_key text
+	alt_text text
+	sort_order smallint
+	created_at timestamptz [ not null ]
+}
+
+Table hero_section_reels [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	product_id integer
+	caption text [ not null ]
+	r2_public_video_object_key text
+	r2_thumbnail_object_key text
+	sort_order smallint [ not null ]
+	active_flag boolean [ not null ]
+	created_at timestamptz [ not null ]
+	media_type media_type_enum [ not null ]
+}
+
+Table customers [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	phone varchar(10) [ not null, unique ]
+	full_name text [ not null ]
+	latest_address text [ not null ]
+	latest_pincode varchar(6) [ not null ]
+	password text
+	created_at timestamptz [ not null ]
+}
+
+Table orders [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	human_readable_order_number text [ not null, unique ]
+	tracking_token text [ not null, unique ]
+	customer_id integer [ not null ]
+	order_type order_type_enum [ not null ]
+	order_status order_status_type_enum [ not null ]
+	subtotal integer [ not null ]
+	shipping_fee integer [ not null ]
+	total_payable integer [ not null ]
+	upi_utr varchar(12) [ unique ]
+	private_r2_screenshot_key text
+	payment_verified_at timestamptz
+	parcel_tracking_url text
+	admin_note text
+	created_at timestamptz [ not null ]
+	customer_name_snapshot text [ not null ]
+	customer_phone_snapshot varchar(10) [ not null ]
+	customer_address_snapshot text [ not null ]
+	customer_pincode_snapshot varchar(6) [ not null ]
+
+	indexes {
+		(customer_id, created_at) [ name: 'orders_customer_id_created_at_index' ]
+		(order_status) [ name: 'orders_order_status_index' ]
+	}
+}
+
+Table order_items [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	order_id integer [ not null ]
+	product_id integer [ not null ]
+	quantity smallint [ not null ]
+	product_name_snapshot text [ not null ]
+	product_unit_price integer [ not null ]
+}
+
+Table rental_bookings [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	order_id integer [ not null, unique ]
+	product_id integer [ not null ]
+	start_date date [ not null ]
+	end_date date [ not null, note: '''ADD CHECK
+
+rental_bookings.end_date >= rental_bookings.start_date''' ]
+	customer_lat "double precision"
+	customer_lng "double precision"
+	calculated_distance_km smallint
+	negotiated_rental_fee integer
+	security_deposit integer
+	deposit_status deposit_status_enum [ not null ]
+	late_fee integer [ not null ]
+	damage_fee integer [ not null ]
+	deposit_refunded integer
+	return_inspection_note text
+	created_at timestamptz [ not null ]
+
+	indexes {
+		(product_id, start_date, end_date) [ name: 'rental_bookings_product_id_start_date_end_date_index' ]
+	}
+}
+
+Table reviews [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	product_id integer
+	order_item_id integer [ unique ]
+	source_type review_source_type_enum [ not null ]
+	reviewer_display_name text [ not null ]
+	star_rating smallint [ not null ]
+	review_comment_text text
+	review_photo_r2_key text
+	admin_reply text
+	is_visible boolean [ not null, default: TRUE ]
+	created_at timestamptz [ not null ]
+
+	indexes {
+		(product_id, is_visible) [ name: 'reviews_index_0' ]
+	}
+}
+
+Table admin_notifications [headercolor: #175e7a] {
+	id integer [ pk, increment, not null ]
+	order_id integer
+	notification_type notification_type_enum [ not null ]
+	title text [ not null ]
+	message text
+	is_read boolean [ not null, default: FALSE ]
+	created_at timestamptz [ not null ]
+	product_id integer
+
+	indexes {
+		(is_read, created_at) [ name: 'admin_notifications_index_0' ]
+	}
+}
+
+Ref fk_settings_audit_logs_staff_user_staff_users {
+	settings_audit_logs.staff_user < staff_users.id [ delete: restrict, update: no action ]
+}
+
+Ref fk_product_images_product_id_products {
+	product_images.product_id < products.id [ delete: cascade, update: no action ]
+}
+
+Ref fk_orders_customer_id_customers {
+	orders.customer_id < customers.id [ delete: restrict, update: no action ]
+}
+
+Ref fk_order_items_order_id_orders {
+	order_items.order_id < orders.id [ delete: cascade, update: no action ]
+}
+
+Ref fk_order_items_product_id_products {
+	order_items.product_id - products.id [ delete: restrict, update: no action ]
+}
+
+Ref fk_rental_bookings_order_id_orders {
+	rental_bookings.order_id - orders.id [ delete: cascade, update: no action ]
+}
+
+Ref fk_rental_bookings_product_id_products {
+	rental_bookings.product_id > products.id [ delete: restrict, update: no action ]
+}
+
+Ref fk_admin_notifications_order_id_orders {
+	admin_notifications.order_id > orders.id [ delete: set null, update: no action ]
+}
+
+Ref fk_products_category_id_categories {
+	products.category_id > categories.id [ delete: restrict, update: no action ]
+}
+
+Ref fk_admin_notifications_product_id_products {
+	admin_notifications.product_id > products.id [ delete: set null, update: no action ]
+}
+
+Ref fk_reviews_product_id_products {
+	reviews.product_id < products.id [ delete: cascade, update: no action ]
+}
+
+Ref fk_reviews_order_item_order_items {
+	reviews.order_item_id - order_items.id [ delete: set null, update: no action ]
+}
+
+Ref fk_hero_section_reels_product_id_products {
+	hero_section_reels.product_id > products.id [ delete: set null, update: no action ]
+}
