@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { asc, eq, inArray, sql } from "drizzle-orm";
-import { withTransaction } from "@/db";
+import { db, withTransaction } from "@/db";
 import {
   adminNotificationsTable,
   customersTable,
@@ -376,4 +376,112 @@ export async function transitionSaleOrderTx(
       stockRestored,
     };
   });
+}
+
+// fetch order id
+
+export interface TrackedOrderItem {
+  id: number;
+  productId: number;
+  productNameSnapshot: string;
+  productUnitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface TrackedOrder {
+  id: number;
+  humanReadableOrderNumber: string;
+  trackingToken: string;
+  orderType: "SALE" | "RENTAL";
+  orderStatus: string;
+  subtotal: number;
+  shippingFee: number;
+  totalPayable: number;
+  upiUtr: string | null;
+  privateScreenshotKey: string | null;
+  adminNote: string | null;
+  createdAt: Date;
+  customer: {
+    fullName: string;
+    latestAddress: string;
+    latestPincode: string;
+  };
+  items: TrackedOrderItem[];
+}
+
+// Fetches an order by its unguessable trackingToken along with its line items
+
+export async function getOrderByToken(
+  token: string,
+): Promise<TrackedOrder | null> {
+  const normalizedToken = token.trim();
+
+  if (!normalizedToken) {
+    return null;
+  }
+
+  const [orderRow] = await db
+    .select({
+      id: ordersTable.id,
+      humanReadableOrderNumber: ordersTable.humanReadableOrderNumber,
+      trackingToken: ordersTable.trackingToken,
+      orderType: ordersTable.orderType,
+      orderStatus: ordersTable.orderStatus,
+      subtotal: ordersTable.subtotal,
+      shippingFee: ordersTable.shippingFee,
+      totalPayable: ordersTable.totalPayable,
+      upiUtr: ordersTable.upiUtr,
+      privateScreenshotKey: ordersTable.privateScreenshotKey,
+      adminNote: ordersTable.adminNote,
+      createdAt: ordersTable.createdAt,
+      customerFullName: customersTable.fullName,
+      customerAddress: customersTable.latestAddress,
+      customerPincode: customersTable.latestPincode,
+    })
+    .from(ordersTable)
+    .innerJoin(customersTable, eq(ordersTable.customerId, customersTable.id))
+    .where(eq(ordersTable.trackingToken, normalizedToken))
+    .limit(1);
+
+  if (!orderRow) {
+    return null;
+  }
+
+  const rawItems = await db
+    .select({
+      id: orderItemsTable.id,
+      productId: orderItemsTable.productId,
+      productNameSnapshot: orderItemsTable.productNameSnapshot,
+      productUnitPrice: orderItemsTable.productUnitPrice,
+      quantity: orderItemsTable.quantity,
+    })
+    .from(orderItemsTable)
+    .where(eq(orderItemsTable.orderId, orderRow.id));
+
+  const items: TrackedOrderItem[] = rawItems.map((item) => ({
+    ...item,
+    lineTotal: item.productUnitPrice * item.quantity,
+  }));
+
+  return {
+    id: orderRow.id,
+    humanReadableOrderNumber: orderRow.humanReadableOrderNumber,
+    trackingToken: orderRow.trackingToken,
+    orderType: orderRow.orderType,
+    orderStatus: orderRow.orderStatus,
+    subtotal: orderRow.subtotal,
+    shippingFee: orderRow.shippingFee,
+    totalPayable: orderRow.totalPayable,
+    upiUtr: orderRow.upiUtr,
+    privateScreenshotKey: orderRow.privateScreenshotKey,
+    adminNote: orderRow.adminNote,
+    createdAt: orderRow.createdAt,
+    customer: {
+      fullName: orderRow.customerFullName,
+      latestAddress: orderRow.customerAddress,
+      latestPincode: orderRow.customerPincode,
+    },
+    items,
+  };
 }
