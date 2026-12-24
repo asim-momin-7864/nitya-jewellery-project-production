@@ -6,12 +6,18 @@ import {
   saleCheckoutSchema,
   type SaleCheckoutInput,
 } from "@/lib/validations/checkout";
-import { createSaleOrderTx } from "@/db/orders";
+import {
+  createSaleOrderTx,
+  TransitionSaleOrderMeta,
+  transitionSaleOrderTx,
+} from "@/db/orders";
 import { eq } from "drizzle-orm";
 import { withTransaction } from "@/db";
 import { adminNotificationsTable, ordersTable } from "@/db/schema";
 import { canTransitionOrder } from "@/lib/domain/state-machines";
 import { utrSubmitSchema } from "@/lib/validations/checkout";
+import type { SaleOrderStatus } from "@/lib/domain/state-machines";
+import { requireShopAdmin } from "@/lib/auth/guards";
 
 export type PlaceSaleOrderActionResult =
   | {
@@ -223,6 +229,65 @@ export async function submitUpiProofAction(
       error instanceof Error
         ? error.message
         : "Unable to submit payment proof right now. Please try again.";
+
+    return {
+      ok: false,
+      error: message,
+    };
+  }
+}
+
+// admin update order status
+export type AdminUpdateOrderStatusActionResult =
+  | {
+      ok: true;
+      orderId: number;
+      previousStatus: SaleOrderStatus;
+      newStatus: SaleOrderStatus;
+      stockRestored: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export async function adminUpdateOrderStatusAction(
+  orderId: number,
+  nextStatus: SaleOrderStatus,
+  meta: TransitionSaleOrderMeta = {},
+): Promise<AdminUpdateOrderStatusActionResult> {
+  try {
+    await requireShopAdmin();
+
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return {
+        ok: false,
+        error: "Invalid order ID.",
+      };
+    }
+
+    const result = await transitionSaleOrderTx(orderId, nextStatus, meta);
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderId}`);
+
+    if (result.stockRestored) {
+      revalidatePath("/catalog");
+    }
+
+    return {
+      ok: true,
+      orderId: result.orderId,
+      previousStatus: result.previousStatus,
+      newStatus: result.newStatus,
+      stockRestored: result.stockRestored,
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unable to update order status right now. Please try again.";
 
     return {
       ok: false,
