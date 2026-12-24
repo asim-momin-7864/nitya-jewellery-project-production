@@ -43,7 +43,7 @@ export default function CatalogFilters({ categories }: CatalogFiltersProps) {
     }
   }
 
-  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSearchSubmit(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     updateParams({ q: searchText.trim() });
   }
