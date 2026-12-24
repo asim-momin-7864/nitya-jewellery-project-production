@@ -8,6 +8,7 @@ import {
 } from "@/lib/validations/checkout";
 import {
   createSaleOrderTx,
+  lookupOrderByNumberAndPhone,
   TransitionSaleOrderMeta,
   transitionSaleOrderTx,
 } from "@/db/orders";
@@ -292,6 +293,65 @@ export async function adminUpdateOrderStatusAction(
     return {
       ok: false,
       error: message,
+    };
+  }
+}
+
+export type LookupOrderActionResult =
+  | {
+      ok: true;
+      trackingToken: string;
+      orderNumber: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export async function lookupOrderAction(input: {
+  orderNumber: string;
+  phone: string;
+}): Promise<LookupOrderActionResult> {
+  const normalizedOrderNumber = input.orderNumber.trim().toUpperCase();
+  const normalizedPhone = input.phone.replace(/\D/g, "").slice(-10);
+
+  if (!normalizedOrderNumber) {
+    return {
+      ok: false,
+      error: "Please enter your order number (e.g. NJ-2026-482910).",
+    };
+  }
+
+  if (normalizedPhone.length !== 10) {
+    return {
+      ok: false,
+      error: "Please enter a valid 10-digit mobile number.",
+    };
+  }
+
+  try {
+    const order = await lookupOrderByNumberAndPhone(
+      normalizedOrderNumber,
+      normalizedPhone,
+    );
+
+    if (!order) {
+      return {
+        ok: false,
+        error:
+          "No matching order found for that order number and phone number.",
+      };
+    }
+
+    return {
+      ok: true,
+      trackingToken: order.trackingToken,
+      orderNumber: order.humanReadableOrderNumber,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: "Unable to look up your order right now. Please try again.",
     };
   }
 }
