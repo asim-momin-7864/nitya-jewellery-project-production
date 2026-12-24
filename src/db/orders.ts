@@ -14,6 +14,11 @@ import {
   calculateShippingFee,
 } from "@/lib/domain/pricing";
 import type { SaleCheckoutInput } from "@/lib/validations/checkout";
+import {
+  SALE_STOCK_RESTORE_ON_CANCEL_STATUSES,
+  canTransitionOrder,
+  type SaleOrderStatus,
+} from "@/lib/domain/state-machines";
 
 export interface CreateSaleOrderResult {
   orderId: number;
@@ -35,10 +40,6 @@ function generateHumanOrderNumber(): string {
   return `NJ-${year}-${suffix}`;
 }
 
-/**
- * Merges duplicate product IDs in the cart and returns them sorted ascending
- * so SELECT ... FOR UPDATE locks always happen in deterministic ID order (prevents deadlocks).
- */
 function normalizeAndSortCartItems(
   items: SaleCheckoutInput["items"],
 ): Array<{ productId: number; qty: number }> {
@@ -270,6 +271,109 @@ export async function createSaleOrderTx(
       subtotal: totals.subtotal,
       shippingFee: totals.shippingFee,
       totalPayable: totals.totalPayable,
+    };
+  });
+}
+
+// sales order
+
+export interface TransitionSaleOrderMeta {
+  adminNote?: string | null;
+}
+
+export interface TransitionSaleOrderResult {
+  orderId: number;
+  previousStatus: SaleOrderStatus;
+  newStatus: SaleOrderStatus;
+  stockRestored: boolean;
+}
+
+export async function transitionSaleOrderTx(
+  orderId: number,
+  nextStatus: SaleOrderStatus,
+  meta: TransitionSaleOrderMeta = {},
+): Promise<TransitionSaleOrderResult> {
+  return await withTransaction(async (tx) => {
+    // lock the order row FOR UPDATE so concurrent clicks cannot race
+    const [order] = await tx
+      .select({
+        id: ordersTable.id,
+        orderType: ordersTable.orderType,
+        orderStatus: ordersTable.orderStatus,
+      })
+      .from(ordersTable)
+      .where(eq(ordersTable.id, orderId))
+      .for("update");
+
+    if (!order) {
+      throw new Error(`Order #${orderId} not found.`);
+    }
+
+    if (order.orderType !== "SALE") {
+      throw new Error(`Order #${orderId} is not a SALE order.`);
+    }
+
+    const previousStatus = order.orderStatus as SaleOrderStatus;
+
+    // enforce pure state-machine allow-list
+    if (!canTransitionOrder("SALE", previousStatus, nextStatus)) {
+      throw new Error(
+        `Invalid status transition from "${previousStatus}" to "${nextStatus}".`,
+      );
+    }
+
+    // stock restoration guard:
+    //    Only restore stock when moving to CANCELLED from a pre-verification held state.
+    //    Because CANCELLED has no allowed next states, stock cannot be double-restored.
+    let stockRestored = false;
+
+    const shouldRestoreStock =
+      nextStatus === "CANCELLED" &&
+      SALE_STOCK_RESTORE_ON_CANCEL_STATUSES.includes(previousStatus);
+
+    if (shouldRestoreStock) {
+      // Sort by productId ascending so stock updates follow the same lock order as createSaleOrderTx
+      const items = await tx
+        .select({
+          productId: orderItemsTable.productId,
+          quantity: orderItemsTable.quantity,
+        })
+        .from(orderItemsTable)
+        .where(eq(orderItemsTable.orderId, orderId))
+        .orderBy(asc(orderItemsTable.productId));
+
+      for (const item of items) {
+        // re adding reduced quantity again to productsTable
+        await tx
+          .update(productsTable)
+          .set({
+            stockQuantity: sql`${productsTable.stockQuantity} + ${item.quantity}`,
+          })
+          .where(eq(productsTable.id, item.productId));
+      }
+
+      stockRestored = items.length > 0;
+    }
+
+    // Update order status and optional metadata
+    const updatePayload: Partial<typeof ordersTable.$inferInsert> = {
+      orderStatus: nextStatus,
+    };
+
+    if (meta.adminNote !== undefined) {
+      updatePayload.adminNote = meta.adminNote;
+    }
+
+    await tx
+      .update(ordersTable)
+      .set(updatePayload)
+      .where(eq(ordersTable.id, orderId));
+
+    return {
+      orderId: order.id,
+      previousStatus,
+      newStatus: nextStatus,
+      stockRestored,
     };
   });
 }
