@@ -1,3 +1,5 @@
+import { CartDrawer } from "@/components/custome/storefront/cart-drawer";
+import { CartProvider } from "@/lib/cart/cart-context";
 import { getImageKitEndpoint } from "@/lib/storage/url";
 import { ImageKitProvider } from "@imagekit/next";
 
@@ -11,7 +13,10 @@ export default function StorefrontLayout({ children }: StorefrontLayoutProps) {
   return (
     <ImageKitProvider urlEndpoint={urlEndpoint}>
       <div className="min-h-screen bg-[#faf9f6] text-neutral-900">
-        {children}
+        <CartProvider>
+          {children}
+          <CartDrawer />
+        </CartProvider>
       </div>
     </ImageKitProvider>
   );

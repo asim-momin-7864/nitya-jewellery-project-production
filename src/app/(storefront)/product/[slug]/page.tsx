@@ -9,6 +9,7 @@ import { getProductBySlug } from "@/db/queries";
 import ProductGallery, {
   GalleryImageItem,
 } from "@/components/custome/storefront/product-gallery";
+import { AddToCartButton } from "@/components/custome/storefront/add-to-cart-button";
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
@@ -95,13 +96,16 @@ export default async function ProductDetailPage({
           {/* Placeholder Buy / Rent Action Bar (wired in Slices 4 & 5) */}
           <div className="space-y-3 rounded-xl border border-emerald-900/15 bg-white p-4">
             <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                disabled
-                className="flex-1 rounded-md bg-emerald-950 px-5 py-3 text-sm font-semibold text-amber-300 opacity-60 cursor-not-allowed"
-              >
-                Buy Now (Coming in Slice 4)
-              </button>
+              <AddToCartButton
+                product={{
+                  productId: product.id,
+                  slug: product.slug,
+                  title: product.title,
+                  salePrice: product.salePrice,
+                  imageUrl: null,
+                  stockQuantity: product.stockQuantity,
+                }}
+              />
 
               {product.isRentable && (
                 <button
