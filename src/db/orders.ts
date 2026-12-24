@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql, and } from "drizzle-orm";
 import { db, withTransaction } from "@/db";
 import {
   adminNotificationsTable,
@@ -484,4 +484,47 @@ export async function getOrderByToken(
     },
     items,
   };
+}
+
+// orders check by phone number or tracking-number (human readable)
+
+export interface OrderLookupResult {
+  id: number;
+  humanReadableOrderNumber: string;
+  trackingToken: string;
+  orderType: "SALE" | "RENTAL";
+  orderStatus: string;
+}
+
+export async function lookupOrderByNumberAndPhone(
+  orderNumber: string,
+  phone: string,
+): Promise<OrderLookupResult | null> {
+  const normalizedOrderNumber = orderNumber.trim().toUpperCase();
+  const normalizedPhone = phone.trim();
+
+  if (!normalizedOrderNumber || !normalizedPhone) {
+    return null;
+  }
+
+  const [order] = await db
+    .select({
+      id: ordersTable.id,
+      humanReadableOrderNumber: ordersTable.humanReadableOrderNumber,
+      trackingToken: ordersTable.trackingToken,
+      orderType: ordersTable.orderType,
+      orderStatus: ordersTable.orderStatus,
+    })
+    .from(ordersTable)
+    .innerJoin(customersTable, eq(ordersTable.customerId, customersTable.id)) // only those rows who matches order number from order table and have customer table who matches phone number
+    .where(
+      and(
+        eq(ordersTable.humanReadableOrderNumber, normalizedOrderNumber),
+        eq(customersTable.phone, normalizedPhone), // phone number is for extra security - not easy to guess just tracking token
+        // but we did not use any field from customers coulmn
+      ),
+    )
+    .limit(1);
+
+  return order ?? null;
 }
